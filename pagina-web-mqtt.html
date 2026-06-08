@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Casa Eloisa - MQTT</title>
+  <style>
+    :root {
+      --azul: #0b8fb3;
+      --fundo: #f4f7f9;
+      --texto: #17202a;
+      --borda: #d9e3ea;
+      --ok: #179b55;
+      --off: #697781;
+    }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: var(--fundo);
+      color: var(--texto);
+    }
+    header {
+      background: var(--azul);
+      color: white;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    main {
+      max-width: 1100px;
+      margin: 18px auto;
+      padding: 0 14px;
+      display: grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 14px;
+    }
+    section {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(20, 35, 50, .08);
+    }
+    h1, h2 {
+      margin: 0;
+    }
+    h2 {
+      color: var(--azul);
+      font-size: 18px;
+      margin-bottom: 14px;
+    }
+    .status {
+      font-weight: bold;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .2);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .item {
+      border: 1px solid var(--borda);
+      border-radius: 8px;
+      padding: 12px;
+      min-height: 74px;
+    }
+    .valor {
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    .acoes {
+      display: grid;
+      gap: 10px;
+    }
+    .linha {
+      border: 1px solid var(--borda);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 12px;
+      color: white;
+      background: var(--azul);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.off {
+      background: var(--off);
+    }
+    input[type="range"] {
+      width: 180px;
+    }
+    .historico {
+      grid-column: 1 / -1;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--borda);
+      padding: 8px;
+      text-align: left;
+    }
+    @media (max-width: 820px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+      <div>
+        <h1>Casa Eloisa</h1>
+        <div style="font-size: 0.9rem; margin-top: 6px; color: rgba(255,255,255,0.9)">Última atualização: <span id="ultimo-update">--</span></div>
+      </div>
+      <div id="status" class="status">Conectando MQTT...</div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Sensores em tempo real</h2>
+      <div class="grid">
+        <div class="item">Temperatura<div class="valor"><span id="temperatura">--</span> C</div></div>
+        <div class="item">Umidade<div class="valor"><span id="umidade">--</span> %</div></div>
+        <div class="item">Agua<div class="valor"><span id="distancia">--</span> cm</div></div>
+        <div class="item">Luminosidade<div class="valor"><span id="ldr">--</span></div></div>
+        <div class="item">Gas<div class="valor"><span id="gas">--</span></div></div>
+        <div class="item">PIR<div class="valor"><span id="movimento">--</span></div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Atuadores</h2>
+      <div class="acoes">
+        <div class="linha"><strong>LED sala</strong><span id="estado-led-sala">--</span><div><button onclick="cmd('led_sala', 1)">Ligar</button> <button class="off" onclick="cmd('led_sala', 0)">Desligar</button></div></div>
+        <div class="linha"><strong>LED quintal</strong><span id="estado-led-quintal">--</span><div><button onclick="cmd('led_quintal', 1)">Ligar</button> <button class="off" onclick="cmd('led_quintal', 0)">Desligar</button></div></div>
+        <div class="linha"><strong>Buzzer</strong><span id="estado-buzzer">--</span><div><button onclick="cmd('buzzer', 1)">Ligar</button> <button class="off" onclick="cmd('buzzer', 0)">Desligar</button></div></div>
+        <div class="linha"><strong>Bomba</strong><span id="estado-bomba">--</span><div><button onclick="cmd('bomba', 1)">Ligar</button> <button class="off" onclick="cmd('bomba', 0)">Desligar</button></div></div>
+        <div class="linha"><strong>Servo</strong><span><span id="estado-servo">90</span> graus</span><input id="servo" type="range" min="0" max="180" value="90" oninput="estadoServo.textContent=this.value" onchange="cmd('servo', this.value)"></div>
+      </div>
+    </section>
+
+    <section class="historico">
+      <h2>Historico recente</h2>
+      <table>
+        <thead>
+          <tr><th>Hora</th><th>Temp</th><th>Umidade</th><th>Agua</th><th>LDR</th><th>Gas</th><th>Movimento</th></tr>
+        </thead>
+        <tbody id="historico"></tbody>
+      </table>
+    </section>
+    <section class="historico">
+      <h2>Debug MQTT</h2>
+      <div id="mqtt-log" style="white-space: pre-wrap; font-family: monospace; max-height: 220px; overflow-y: auto; background: #f9fafb; border: 1px solid #d9e3ea; border-radius: 8px; padding: 12px;">Nenhuma mensagem recebida ainda.</div>
+      <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+        <button id="btn-enviar-registro">Enviar registro ao Sheets</button>
+        <button id="btn-enviar-alerta">Enviar alerta</button>
+        <div id="sheets-log" style="font-family:monospace; color:#0b6; margin-left:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const ultimoUpdateEl = document.getElementById('ultimo-update');
+    const estadoServo = document.getElementById('estado-servo');
+    const historico = document.getElementById('historico');
+    let lastReceived = null;
+
+    const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
+      clientId: 'pagina-web-casa-eloisa-' + Math.random().toString(16).slice(2),
+      clean: true,
+      protocolVersion: 4,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000
+    });
+
+    client.on('connect', () => {
+      statusEl.textContent = 'MQTT conectado';
+      appendLog('Conectado ao broker');
+      client.subscribe('casa/eloisa/sensores', (err) => {
+        if (err) {
+          statusEl.textContent = 'Erro subscribe';
+          console.error('Subscribe erro:', err);
+          appendLog('Subscribe falhou: ' + err);
+        }
+      });
+    });
+
+    client.on('reconnect', () => {
+      statusEl.textContent = 'Reconectando MQTT...';
+      appendLog('Reconectando...');
+    });
+    client.on('close', () => {
+      statusEl.textContent = 'MQTT desconectado';
+      appendLog('Conexão fechada');
+    });
+    client.on('offline', () => {
+      statusEl.textContent = 'MQTT offline';
+      appendLog('Offline');
+    });
+    client.on('error', (err) => {
+      statusEl.textContent = 'Erro MQTT';
+      console.error('MQTT erro:', err);
+      appendLog('Erro MQTT: ' + err);
+    });
+
+    client.on('message', (topic, payload) => {
+      const text = payload.toString();
+      appendLog('Recebido em ' + topic + ': ' + text);
+      lastReceived = Date.now();
+      ultimoUpdateEl.textContent = new Date(lastReceived).toLocaleTimeString();
+      const dados = JSON.parse(text);
+      const atuadores = dados.atuadores || {};
+
+      setText('temperatura', dados.temperatura);
+      setText('umidade', dados.umidade);
+      setText('distancia', dados.distancia_cm);
+      setText('ldr', dados.ldr);
+      setText('gas', dados.gas);
+      setText('movimento', dados.movimento ? 'Detectado' : 'Sem movimento');
+
+      setText('estado-led-sala', atuadores.led_sala ? 'Ligado' : 'Desligado');
+      setText('estado-led-quintal', atuadores.led_quintal ? 'Ligado' : 'Desligado');
+      setText('estado-buzzer', atuadores.buzzer ? 'Ligado' : 'Desligado');
+      setText('estado-bomba', atuadores.bomba ? 'Ligado' : 'Desligado');
+      setText('estado-servo', atuadores.servo ?? 90);
+      document.getElementById('servo').value = atuadores.servo ?? 90;
+
+      addHistorico(dados);
+    });
+
+    function setText(id, value) {
+      const display = value === undefined || value === null || value === -999 ? '--' : value;
+      document.getElementById(id).textContent = display;
+    }
+
+    function appendLog(message) {
+      const log = document.getElementById('mqtt-log');
+      const timestamp = new Date().toLocaleTimeString();
+      if (log.textContent === 'Nenhuma mensagem recebida ainda.') {
+        log.textContent = '';
+      }
+      log.textContent = timestamp + ' - ' + message + '\n' + log.textContent;
+    }
+
+    function cmd(atuador, valor) {
+      if (!client.connected) {
+        statusEl.textContent = 'MQTT desconectado';
+        return;
+      }
+
+      const topicoIndividual = 'casa/eloisa/comandos/' + atuador;
+      const comandoGeral = {};
+      comandoGeral[atuador] = atuador === 'servo' ? Number(valor) : Number(valor);
+
+      client.publish(topicoIndividual, String(valor), { qos: 0, retain: false });
+      client.publish('casa/eloisa/comandos', JSON.stringify(comandoGeral), { qos: 0, retain: false });
+      statusEl.textContent = 'Comando enviado: ' + atuador + '=' + valor;
+    }
+
+    function addHistorico(d) {
+      const row = document.createElement('tr');
+      row.innerHTML = `<td>${new Date().toLocaleTimeString()}</td><td>${d.temperatura}</td><td>${d.umidade}</td><td>${d.distancia_cm}</td><td>${d.ldr}</td><td>${d.gas}</td><td>${d.movimento ? 'Sim' : 'Nao'}</td>`;
+      historico.prepend(row);
+      while (historico.children.length > 10) historico.lastChild.remove();
+    }
+
+    setInterval(() => {
+      if (!lastReceived) return;
+      const diff = Math.floor((Date.now() - lastReceived) / 1000);
+      if (diff > 60) {
+        statusEl.textContent = 'Sem dados há ' + diff + 's';
+      }
+    }, 5000);
+
+    // --- Envio manual ao Google Sheets (Apps Script)
+    const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwkwJXbNnoLgXUVjgxYhBDBRYUejDU2NHQZ89r3La8Rc-b76Z_hH0lIMcU_9eEC9EQ8UA/exec';
+
+    function coletarDadosAtuais() {
+      return {
+        tipo: 'registro',
+        temperatura: Number(document.getElementById('temperatura').textContent) || null,
+        umidade: Number(document.getElementById('umidade').textContent) || null,
+        distancia_cm: Number(document.getElementById('distancia').textContent) || null,
+        ldr: Number(document.getElementById('ldr').textContent) || null,
+        gas: Number(document.getElementById('gas').textContent) || null,
+        movimento: document.getElementById('movimento').textContent.includes('Detectado') ? 1 : 0,
+        atuadores: {
+          led_sala: document.getElementById('estado-led-sala').textContent.includes('Ligado') ? 1 : 0,
+          led_quintal: document.getElementById('estado-led-quintal').textContent.includes('Ligado') ? 1 : 0,
+          buzzer: document.getElementById('estado-buzzer').textContent.includes('Ligado') ? 1 : 0,
+          bomba: document.getElementById('estado-bomba').textContent.includes('Ligado') ? 1 : 0,
+          servo: Number(document.getElementById('estado-servo').textContent) || 90
+        }
+      };
+    }
+
+    async function enviarParaSheets(dados) {
+      try {
+        const res = await fetch(GOOGLE_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(dados)
+        });
+        const text = await res.text();
+        document.getElementById('sheets-log').textContent = 'OK';
+        appendLog('Enviado ao Sheets: ' + (dados.tipo || 'registro'));
+        return text;
+      } catch (err) {
+        document.getElementById('sheets-log').textContent = 'ERRO';
+        appendLog('Erro Sheets: ' + err);
+        throw err;
+      }
+    }
+
+    document.getElementById('btn-enviar-registro').addEventListener('click', () => {
+      const dados = coletarDadosAtuais();
+      enviarParaSheets(dados).then(r => console.log('Sheets resp:', r)).catch(()=>{});
+    });
+
+    document.getElementById('btn-enviar-alerta').addEventListener('click', () => {
+      const dados = coletarDadosAtuais();
+      dados.tipo = 'alerta';
+      dados.alertas = 'Teste manual de alerta';
+      enviarParaSheets(dados).then(r => console.log('Sheets resp:', r)).catch(()=>{});
+    });
+  </script>
+</body>
+</html>
